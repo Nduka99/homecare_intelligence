@@ -60,6 +60,12 @@
     "notes.jsonl": "9cfda2eef6c8db43d6b7ad66e3da43682ac8ee1bdccb5517183cef195c903f6a"
    }
   },
+  "notes-fresh-v3": {
+   "description": "151 synthetic notes written by nemotron-3.5-lightning",
+   "files": {
+    "notes.jsonl": "b7431ef9b453c8a721fcdde7f8460ae5727382aec1630ae313b9c673ce67dd2b"
+   }
+  },
   "notes-heldout": {
    "description": "177 synthetic notes written by nemotron-3.5-lightning",
    "files": {
@@ -88,6 +94,12 @@
    "description": "196 synthetic referrals written by nemotron-3.5-lightning",
    "files": {
     "referrals.jsonl": "4b190acf9037e7f1468d00acb34ff3c7cbdf8d2be5b82cbbb0008888428dca43"
+   }
+  },
+  "referrals-fresh-3": {
+   "description": "196 synthetic referrals written by glm-4.7-flash",
+   "files": {
+    "referrals.jsonl": "b62feca38a44e34f63b51272ded6d36b6940c1f305b274faf95e571cf8135275"
    }
   },
   "referrals-heldout": {

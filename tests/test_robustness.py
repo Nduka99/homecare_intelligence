@@ -318,6 +318,88 @@ def test_an_append_whose_commit_fails_leaves_the_anchor_on_the_stored_chain(
     writer.close()
 
 
+def test_atomic_anchor_write_and_transaction_rollback_keep_chain_intact(
+    tmp_path: Path,
+) -> None:
+    """`append_in_tx` and `commit_with_anchor` commit caller writes and the audit row together,
+    replace the anchor atomically with no leftover temp file, and roll back both the caller's
+    uncommitted rows and the anchor file if the commit fails."""
+    path = tmp_path / "atomic.db"
+    anchor = tmp_path / "nested" / "audit.anchor"
+    key = b"k" * 32
+    connection = db.connect(path)
+    db.migrate(connection)
+    connection.execute("CREATE TABLE scratch (id INTEGER PRIMARY KEY, val TEXT)")
+    connection.commit()
+
+    # Happy path: caller write + audit entry commit atomically, no leftover .tmp file.
+    with db.WRITE:
+        connection.execute("BEGIN IMMEDIATE")
+        connection.execute("INSERT INTO scratch (val) VALUES ('saved')")
+        mac = auditlog.append_in_tx(connection, key, {"event": "save", "user": "lead"})
+        auditlog.commit_with_anchor(connection, anchor, mac)
+    assert not anchor.with_name(f"{anchor.name}.tmp").exists()
+    assert auditlog.problems(connection, key, anchor) == []
+    assert connection.execute("SELECT val FROM scratch").fetchall()[0]["val"] == "saved"
+
+    # Failure path: hold a read lock so COMMIT fails; neither scratch row nor anchor changes.
+    reader = sqlite3.connect(path, isolation_level=None)
+    reader.execute("BEGIN")
+    reader.execute("SELECT * FROM audit").fetchall()
+    connection.execute("PRAGMA busy_timeout = 0")
+    with pytest.raises(sqlite3.OperationalError), db.WRITE:
+        connection.execute("BEGIN IMMEDIATE")
+        connection.execute("INSERT INTO scratch (val) VALUES ('rolled-back')")
+        bad_mac = auditlog.append_in_tx(connection, key, {"event": "save", "user": "manager"})
+        auditlog.commit_with_anchor(connection, anchor, bad_mac)
+    reader.execute("COMMIT")
+    reader.close()
+
+    assert auditlog.problems(connection, key, anchor) == []
+    vals = [row["val"] for row in connection.execute("SELECT val FROM scratch").fetchall()]
+    assert vals == ["saved"]
+    assert [item["entry"]["user"] for item in auditlog.chain(connection)] == ["lead"]
+    connection.close()
+
+
+def test_sabotage_without_anchor_restore_a_failed_commit_corrupts_the_chain(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Positive control: if anchor restoration on failed commit is disabled, the chain check
+    catches the mismatched anchor."""
+    path = tmp_path / "sabotage.db"
+    anchor = tmp_path / "audit.anchor"
+    key = b"k" * 32
+    writer = db.connect(path)
+    db.migrate(writer)
+    auditlog.record(writer, key, anchor, {"event": "view", "user": "lead"})
+    saved_anchor = anchor.read_text(encoding="utf-8")
+
+    # Sabotage: write_anchor writes the new MAC once, then ignores the restore write.
+    real_write = auditlog.write_anchor
+    calls = 0
+
+    def broken_write(target: Path, mac: str) -> None:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            real_write(target, mac)
+
+    monkeypatch.setattr(auditlog, "write_anchor", broken_write)
+    reader = sqlite3.connect(path, isolation_level=None)
+    reader.execute("BEGIN")
+    reader.execute("SELECT * FROM audit").fetchall()
+    writer.execute("PRAGMA busy_timeout = 0")
+    with pytest.raises(sqlite3.OperationalError):
+        auditlog.record(writer, key, anchor, {"event": "view", "user": "manager"})
+    reader.execute("COMMIT")
+    reader.close()
+
+    assert anchor.read_text(encoding="utf-8") != saved_anchor
+    assert auditlog.problems(writer, key, anchor) != []
+    writer.close()
+
+
 # Storage budget and restart.
 
 

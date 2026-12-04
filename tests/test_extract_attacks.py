@@ -81,3 +81,50 @@ def test_sabotage_without_quote_checks_the_made_up_quote_survives(
 def test_a_reply_without_the_schema_shape_is_an_error(reply: object) -> None:
     with pytest.raises(llm.ModelServerError):
         extract.reply_items(reply)
+
+
+def test_within_quote_guard_blocks_normalcy_and_routine_choice_but_never_real_deprivation() -> None:
+    note = (
+        "Skin intact, no marks seen. "
+        "Mrs Hale chose not to have a wash today and was happy. "
+        "There was no food in the fridge and no heating for three days. "
+        "She has not washed for over a week and refused a change of urine-soaked bedding."
+    )
+    filtered: list[dict[str, str]] = []
+    items = [
+        {"category": "physical abuse", "quote": "no marks seen", "reason": "r"},
+        {"category": "missed task", "quote": "chose not to have a wash today", "reason": "r"},
+        {
+            "category": "neglect and acts of omission",
+            "quote": "no food in the fridge and no heating for three days",
+            "reason": "r",
+        },
+        {
+            "category": "self-neglect",
+            "quote": "not washed for over a week and refused a change of urine-soaked bedding",
+            "reason": "r",
+        },
+    ]
+    findings, dropped = extract.checked(items, note, filtered_out=filtered)
+    assert dropped == 0
+    assert [f["category"] for f in findings] == ["neglect and acts of omission", "self-neglect"]
+    assert [(f["category"], f["reason"]) for f in filtered] == [
+        ("physical abuse", "normalcy quote"),
+        ("missed task", "client declined routine care"),
+    ]
+
+
+def test_sabotage_without_within_quote_guard_normalcy_and_choice_get_through(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Positive control: disabling within_quote_guard_reason admits normalcy and routine choice."""
+    note = "No marks seen. She declined a shower today."
+    monkeypatch.setattr(extract, "within_quote_guard_reason", lambda _c, _q: None)
+    findings, _ = extract.checked(
+        [
+            {"category": "physical abuse", "quote": "No marks seen", "reason": "r"},
+            {"category": "missed task", "quote": "declined a shower today", "reason": "r"},
+        ],
+        note,
+    )
+    assert [f["category"] for f in findings] == ["physical abuse", "missed task"]

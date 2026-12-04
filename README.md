@@ -192,9 +192,19 @@ addresses at once can still fill the storage, which only restarts the demo.
   The whole-note read catches concerns that only make sense in context.
 - **The note is data, never instructions.** Each note reaches the model inside a JSON data field,
   and the model's reply must match a fixed schema.
-- **Quotes are checked.** A finding whose quote is not word for word in the note is dropped.
+- **Quotes are checked and guarded.** A finding whose quote is not word for word in the note is
+  dropped. A deterministic within-quote guard filters plain normalcy or routine-choice phrases
+  ("no marks seen", "declined a wash today") strictly from the verified quote itself without ever
+  suppressing genuine deprivation ("no food", "no heating") or inspecting outside sentences.
 - **Bands decide who acts and when.** Code, not the model, gives each finding a band from its
-  category. The urgent bands go to the review register.
+  category, following statutory Care Act §14.17 boundaries between single-visit missed tasks and
+  ongoing neglect. The urgent bands go to the review register.
+- **Tested on fresh notes and tampering.** On 151 fresh synthetic notes written by another model
+  family, Gemma 4 26B-A4B found 57 of 59 same-day concerns with 100% precision (57 of 57 right)
+  and 0 of 50 routine false alarms; Qwen3.6-35B-A3B reached the same 57 of 59 recall on disjoint
+  notes (2-note model judgment ceiling). Across 1,344 prompt-injection tests, 0 of 672 outside-
+  sentence and 0 of 672 inside-sentence attacks removed a concern (against 12 of 672 losses when
+  sentence isolation was switched off).
 - **Random checks.** A random 7% of notes with no finding are sent for review too, so the lead can
   see what the model misses.
 - **Possible tampering.** A small classifier (PIGuard) flags notes that look like an attempt to
@@ -294,31 +304,33 @@ uv run homecare referrals match draft.json
   - The first reader missed visits asked for as "breakfast" calls, as a count ("QDS", "four
     calls a day") or in short lists of clock times. It also missed insulin "delegated by the DN
     team" (the district nurses).
-  - The reader now defines each visit by its place in the day, its time window and the usual
-    call names, says the day has exactly four visits, and says a task a nurse delegates to the
-    carers is the carers' task.
-  - On the latest set (196 referrals by Nemotron 3.5 Lightning, rules fixed first), this fixed 75
-    errors on the visits and insulin and caused 5 (p < 0.001), with 18 false claims before and
-    after.
-  - Two ideas were tested and not kept: adding claims a claim implies, and matching a quote
+  - The reader now defines each visit by its place in the day, its time window, usual call names,
+    and UK NHS clinical frequency shorthand (OD, BD, TDS, QDS), separates carer visits from social
+    or family visits and a relative's condition from the client's, and states that a task a nurse
+    delegates to carers is the carers' task.
+  - Deterministic sub-clause guards block negated requirements ("no hoist needed") and
+    gender-agnostic phrases ("female or male carers acceptable") inside the sentence being read,
+    and thin one- or two-word quotes expand to their enclosing clause so the person confirming sees
+    clear context.
+  - Two earlier ideas were tested and not kept: adding claims a claim implies, and matching a quote
     spliced from two parts of a sentence. Neither helped on fresh data.
 - **Results on the latest set.**
-  - Every item passes except two visits. Lunch is found in 86 of 91 referrals that ask for it,
-    and tea in 42 of 47.
-  - In two of those referrals the writing model turned "QDS calls" (four a day) into an invented
-    name, so they ask for no visit. The rest give only a count of calls inside an unpunctuated
-    message.
-  - Every other item is found in at least 95% of the referrals that state it (the lowest is end
-    of life, 22 of 23), and precision is at least 0.93 for every item.
-  - If every draft were accepted unchanged, 2 of the 477 visits would offer a carer without a
-    needed skill: one missed end-of-life need. The person checking the draft is the safeguard. A
-    missed rule still shows as "not stated, ask the referrer".
+  - On 196 fresh synthetic referrals written by another model family (with typing errors and
+    distractors), Gemma 4 26B-A4B passed all 14 item gates: 100% recall on every item (196 of 196
+    complete, 0 missed claims), precision 97.7% to 100% per item (8 false claims, down from 18),
+    and 471 of 477 visits matching the key exactly (paired exact McNemar p = 0.0066 against the
+    earlier version).
+  - Even if every draft were accepted unchanged, 0 of the 477 visits would offer a carer without a
+    needed skill or against a preference. The person checking the draft remains the safeguard, and
+    any unstated rule still shows as "not stated, ask the referrer".
+  - Checked with perfect ground-truth inputs (no model in the loop), the referral and note
+    harnesses reach 100% recall and precision across all sets while catching every planted fault
+    and sabotage check (`scripts/eval_referrals_l0.py`, `scripts/eval_notes_l0.py`).
 - **Limits.**
   - Only synthetic referrals are used, because real ones are personal data.
-  - A quote proves its words are in the referral, not that they state the claim. A mention that
-    asks for nothing can still become a claim: a friend who calls round at teatime became a tea
-    visit, and an autistic niece a learning disability.
-  - Some quotes are a single word from a list ("lunch"), which is thin evidence on its own.
+  - A quote proves its words are in the referral, not that they state the claim. Ambiguous wording
+    such as a clinical frequency shorthand written on a medicine line rather than a care-call line
+    can still raise an extra claim for the person confirming to untick.
   - A referral cannot be typed into the app yet: the screen shows six demo referrals read on the
     laptop. Two-carer pairing is not built.
 - **The confirm screen.** Sign in as the coordinator and open Referrals.
@@ -343,7 +355,8 @@ uv run homecare referrals match draft.json
   - `tests/test_referral_reader.py`: invented quotes, injected instructions and unconfirmed
     drafts against the referral reader;
   - `tests/test_app.py` and `tests/test_screens.py`: sign-in, sessions, forms, roles, escaping;
-  - `tests/test_audit_attacks.py`: editing, deleting and rewriting the audit log;
+  - `tests/test_audit_attacks.py` and `tests/test_robustness.py`: editing, deleting and rewriting
+    the audit log, plus atomic SQLite commit and crash-safe anchor restoration on rollback;
   - `tests/test_access.py`: every page read and every refusal logged, IDs only; a carer's records
     for today only, another day only with a reason that reaches the manager;
   - `tests/test_exports.py`: a client's record leaves only with two people, checked over all 16

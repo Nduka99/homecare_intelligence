@@ -18,8 +18,17 @@ def test_the_held_out_set_shares_no_template_or_persona_with_dev_and_test() -> N
     assert writer.SETS["notes-heldout"]["writer"] != writer.SETS["notes-test"]["writer"]
 
 
+def test_the_fresh_v3_set_shares_no_template_or_persona_with_earlier_sets() -> None:
+    fresh = writer.specs("notes-fresh-v3")
+    earlier = writer.specs("notes-dev") + writer.specs("notes-test") + writer.specs("notes-heldout")
+    assert not {t for s in fresh for t in s["templates"]} & {
+        t for s in earlier for t in s["templates"]
+    }
+    assert not {s["persona"] for s in fresh} & {s["persona"] for s in earlier}
+
+
 def test_every_template_label_is_a_known_category() -> None:
-    for pool in ("A", "B"):
+    for pool in ("A", "B", "C"):
         for template in writer.templates(pool):
             assert template["category"] in ("", *CATEGORIES)
             assert template["category"] == "" or template["must"]

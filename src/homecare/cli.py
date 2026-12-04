@@ -122,7 +122,7 @@ def run_write(names: list[str]) -> None:
             raise SystemExit(f"{name} is registered already; a new set needs a new name")
     with models.served(model, PORT, DATA / "logs" / f"{model}.log") as url:
         for name in names:
-            perturb = writer.SETS[name]["pool"] == "B"
+            perturb = writer.SETS[name]["pool"] in ("B", "C")
             written = write_set(url, model, name, writer.specs(name), perturb)
             description = f"{len(written)} synthetic notes written by {model}"
             sets.register(name, description, sets.ROOT, sets.REGISTRY)
@@ -464,7 +464,7 @@ def run_replan_sweep() -> None:
 
 
 def templates_by_id() -> dict[str, dict[str, Any]]:
-    return {t["id"]: t for pool in ("A", "B") for t in writer.templates(pool)}
+    return {t["id"]: t for pool in ("A", "B", "C") for t in writer.templates(pool)}
 
 
 def evidence_of(note: dict[str, Any], by_id: dict[str, dict[str, Any]]) -> str | None:

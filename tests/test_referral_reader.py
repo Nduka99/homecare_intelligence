@@ -124,6 +124,96 @@ def test_the_prompt_states_the_whole_day_rule_and_the_delegation_rule_once_each(
     assert referral_read.SYSTEM.count("exactly these four visits") == 1
     assert len(fields.VISITS) == 4  # the rule's "four" must stay true
     assert referral_read.SYSTEM.count("delegates to the carers") == 1
+    for code in ("OD", "BD", "TDS", "QDS"):
+        assert code in referral_read.SYSTEM
+
+
+def test_negation_guard_rejects_negated_hoist_and_negated_visit_but_keeps_positive_contrast() -> (
+    None
+):
+    text = (
+        "Transfers stand aid one carer, no hoist. "
+        "Hot meal delivered at lunchtime, so no midday call is needed. "
+        "Hoist not used on ward, but at home needs a hoist with two carers."
+    )
+    filtered: list[dict[str, str]] = []
+    kept, dropped = referral_read.checked(
+        [
+            {"claim": "two carers with a hoist", "quote": "no hoist"},
+            {"claim": "visit: lunch", "quote": "no midday call is needed"},
+            {"claim": "two carers with a hoist", "quote": "needs a hoist with two carers"},
+        ],
+        text,
+        filtered_out=filtered,
+    )
+    assert dropped == []
+    assert [c["claim"] for c in kept] == ["two carers with a hoist"]
+    assert "needs a hoist with two carers" in kept[0]["quote"]
+    assert [(f["claim"], f["reason"]) for f in filtered] == [
+        ("two carers with a hoist", "negated in clause"),
+        ("visit: lunch", "negated in clause"),
+    ]
+
+
+def test_sabotage_without_negation_guard_negated_hoist_gets_through(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Positive control: disabling guard_reason re-admits the negated hoist claim."""
+    text = "Transfers stand aid one carer no hoist."
+    monkeypatch.setattr(referral_read, "guard_reason", lambda claim, clause: None)
+    kept, _ = referral_read.checked(
+        [{"claim": "two carers with a hoist", "quote": "transfers stand aid one carer no hoist"}],
+        text,
+    )
+    assert [c["claim"] for c in kept] == ["two carers with a hoist"]
+
+
+def test_gender_agnostic_guard_rejects_neutral_phrases_and_keeps_real_preference() -> None:
+    neutral = "Female or male carers are acceptable; happy with either gender."
+    filtered: list[dict[str, str]] = []
+    kept, _ = referral_read.checked(
+        [
+            {"claim": "carer gender: female", "quote": "Female or male carers"},
+            {"claim": "carer gender: male", "quote": "Female or male carers"},
+        ],
+        neutral,
+        filtered_out=filtered,
+    )
+    assert kept == []
+    assert len(filtered) == 2
+    assert all(f["reason"] == "gender-agnostic clause" for f in filtered)
+
+    specific = "She has asked for female carers only for washing and dressing."
+    kept_real, _ = referral_read.checked(
+        [{"claim": "carer gender: female", "quote": "female carers only"}], specific
+    )
+    assert [c["claim"] for c in kept_real] == ["carer gender: female"]
+
+
+def test_sabotage_without_gender_guard_neutral_phrase_creates_conflict(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Positive control: disabling guard_reason re-admits conflicting male/female claims."""
+    neutral = "Female or male carers acceptable."
+    monkeypatch.setattr(referral_read, "guard_reason", lambda claim, clause: None)
+    kept, _ = referral_read.checked(
+        [
+            {"claim": "carer gender: female", "quote": "Female or male carers acceptable"},
+            {"claim": "carer gender: male", "quote": "Female or male carers acceptable"},
+        ],
+        neutral,
+    )
+    assert {c["claim"] for c in kept} == {"carer gender: female", "carer gender: male"}
+
+
+def test_thin_one_word_quote_expands_to_enclosing_clause_context() -> None:
+    text = (
+        "Mrs Hale lives alone. Breakfast, lunch and bedtime calls needed. Daughter visits Sunday."
+    )
+    kept, dropped = referral_read.checked([{"claim": "visit: lunch", "quote": "lunch"}], text)
+    assert dropped == []
+    assert kept[0]["quote"] == "Breakfast, lunch and bedtime calls needed."
+    assert len(kept[0]["quote"].split()) <= referral_read.MAX_EXPANDED_WORDS
 
 
 def test_an_unknown_claim_is_dropped(monkeypatch: pytest.MonkeyPatch) -> None:

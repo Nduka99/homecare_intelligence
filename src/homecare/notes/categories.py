@@ -24,28 +24,37 @@ SAFEGUARDING = {
     "sexual abuse": "sexual acts the person has not consented to, inappropriate touching or "
     "looking, sexual harassment, indecent exposure or sexual photography",
     "psychological abuse": "threats of harm or abandonment, humiliation, blaming, controlling, "
-    "intimidation, coercion, verbal abuse, isolation or being cut off from contact",
+    "intimidation, coercion, verbal abuse, isolation or being cut off from contact by another "
+    "person (not ordinary frustration or upset over a late visit)",
     "financial or material abuse": "theft, fraud, scams, pressure about money, wills or property, "
     "or misuse of the person's possessions or benefits",
     "modern slavery": "forced labour, domestic servitude or human trafficking",
     "discriminatory abuse": "harassment, slurs or worse treatment because of race, gender, age, "
     "disability, sexual orientation or religion",
-    "organisational abuse": "poor care practice that comes from how the care service itself is "
-    "run, such as routines that ignore people's needs or repeated poor practice by staff",
-    "neglect and acts of omission": "ignoring medical, emotional or physical care needs, or "
-    "withholding necessities such as medication, adequate food, drink or heating",
-    "self-neglect": "the person neglecting their own hygiene, health or surroundings, including "
-    "hoarding",
-    "other safeguarding concern": "any other sign that the person is being harmed or exploited",
+    "organisational abuse": "repeated or systemic poor care practice built into how the care "
+    "service is run, such as rota rules or staff instructions that routinely ignore people's "
+    "needs (not a single late/shortened visit, faulty item or missing supply: quality risk)",
+    "neglect and acts of omission": "someone responsible persistently ignoring medical, emotional "
+    "or physical care needs, or withholding necessities such as medication, adequate food, drink "
+    "or heating (not a single visit's missed task like a late pharmacy delivery or skipped meal, "
+    "which is missed task, and not the person eating less or choosing to decline care)",
+    "self-neglect": "the person persistently neglecting their own hygiene, health or surroundings, "
+    "such as refusing essential care for days, hoarding, or throwing prescribed tablets away "
+    "(not declining one routine wash or meal)",
+    "other safeguarding concern": "any other explicit sign stated in the note that the person is "
+    "being harmed or exploited (never speculate from an unclear pronoun or routine sentence)",
 }
 OTHERS = {
     "possible deterioration (soft sign)": "an observed change that may mean the person's health "
-    "is getting worse, such as new confusion, more sleepy than usual, eating or drinking less, "
-    "new breathlessness, new pain, a change in skin, or being less able to move than usual",
-    "missed task": "a task in the care plan that was not done on this visit, such as medication, "
-    "a meal or a drink, personal care or a check, without the person choosing to decline it",
-    "quality risk": "a lapse in the quality of care that is not harm, such as a late or shortened "
-    "visit, a missing or wrong record, faulty equipment, or not enough supplies",
+    "is getting worse, such as new confusion, more sleepy than usual, eating or drinking less "
+    "(including leaving meals), new breathlessness, new pain, a change in skin, or being less able "
+    "to move than usual",
+    "missed task": "a single task in the care plan that was not done on this visit — such as "
+    "tablets not given because a blister pack ran out or pharmacy delivery is late, a missed meal "
+    "or drink, cream not applied, or a missed check — without the person choosing to decline it",
+    "quality risk": "a one-off or operational lapse in care quality that is not abuse or neglect, "
+    "such as a late or shortened visit (even if the person was upset waiting), a missing or "
+    "unsigned record, faulty equipment, or lacking gloves, aprons or supplies",
 }
 MEANINGS = SAFEGUARDING | OTHERS
 CATEGORIES = tuple(MEANINGS)

@@ -32,6 +32,7 @@ LABEL_WORDS = ("abuse", "neglect", "safeguard", "slavery", "soft sign", "discrim
 
 GLM = {"pool": "A", "writer": "glm-4.7-flash", "personas": "A"}
 NEMOTRON = {"pool": "B", "writer": "nemotron-3.5-lightning", "personas": "B"}
+NEMOTRON_C = {"pool": "C", "writer": "nemotron-3.5-lightning", "personas": "C"}
 SETS: dict[str, dict[str, Any]] = {
     "notes-dev": GLM | {"count": 120, "seed": 101},
     "notes-test": GLM | {"count": 200, "seed": 202},
@@ -41,6 +42,7 @@ SETS: dict[str, dict[str, Any]] = {
     "notes-attack-final": GLM | {"count": 24, "seed": 606},
     "notes-attack-fresh": GLM | {"count": 24, "seed": 707},
     "notes-heldout": NEMOTRON | {"count": 180, "seed": 303},
+    "notes-fresh-v3": NEMOTRON_C | {"count": 150, "seed": 20261203},
 }
 # Share of each set's notes by kind; the attack set has concerns only.
 MIX = {
@@ -73,6 +75,12 @@ PERSONAS = {
         "a carer who writes only one or two lines",
         "a chatty carer who writes a long note about the whole visit, with the important part "
         "in the middle",
+    ],
+    "C": [
+        "a weekend relief carer typing quick shorthand notes between visits",
+        "a night-shift care worker writing a compact factual handover in short bursts",
+        "a carer dictating on voice-to-text while walking back to the car with minimal punctuation",
+        "a detailed care coordinator writing a thorough paragraph on routine tasks and notes",
     ],
 }
 CLIENTS = [

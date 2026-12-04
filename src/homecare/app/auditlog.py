@@ -10,6 +10,7 @@ append joins its transaction.
 """
 
 import json
+import os
 import sqlite3
 from pathlib import Path
 from typing import Any
@@ -23,32 +24,56 @@ def chain(connection: sqlite3.Connection) -> list[dict[str, Any]]:
     return [{"entry": json.loads(row["entry"]), "mac": row["mac"]} for row in rows]
 
 
+def append_in_tx(connection: sqlite3.Connection, key: bytes, entry: dict[str, Any]) -> str:
+    """Append one chained entry inside the caller's open transaction without committing."""
+    last = connection.execute("SELECT mac FROM audit ORDER BY position DESC LIMIT 1").fetchone()
+    mac = audit.mac(key, last["mac"] if last else audit.GENESIS, entry)
+    connection.execute(
+        "INSERT INTO audit (entry, mac) VALUES (?, ?)", (json.dumps(entry, sort_keys=True), mac)
+    )
+    return mac
+
+
+def write_anchor(anchor: Path, mac: str) -> None:
+    """Atomically replace the anchor file via temp file, fsync, and os.replace."""
+    anchor.parent.mkdir(parents=True, exist_ok=True)
+    tmp = anchor.with_name(f"{anchor.name}.tmp")
+    with tmp.open("w", encoding="utf-8", newline="\n") as handle:
+        handle.write(mac)
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.replace(tmp, anchor)
+
+
+def commit_with_anchor(connection: sqlite3.Connection, anchor: Path, mac: str | None) -> None:
+    """Commit the open SQLite transaction while updating the anchor inside the write lock.
+
+    Updating the anchor via atomic rename before COMMIT releases SQLite's write lock prevents
+    multi-process anchor inversion, and restores the prior anchor if COMMIT fails.
+    """
+    if mac is None:
+        connection.commit()
+        return
+    before = anchor.read_text(encoding="utf-8") if anchor.exists() else None
+    try:
+        write_anchor(anchor, mac)
+        connection.commit()
+    except BaseException:
+        connection.rollback()
+        if before is None:
+            anchor.unlink(missing_ok=True)
+        else:
+            write_anchor(anchor, before)
+        raise
+
+
 def record(connection: sqlite3.Connection, key: bytes, anchor: Path, entry: dict[str, Any]) -> None:
-    """Append one entry. `db.WRITE` orders appends within this process; SQLite's write lock
-    orders them across processes (a command-line tool appending while the server runs). That
-    lock is taken before the newest MAC is read and held until the commit, and the anchor is
-    written inside it, so two appends can never chain onto the same record or leave the anchor
-    on an older one. A request already part-way through its own write holds that lock already."""
+    """Append one entry and atomically update the anchor inside SQLite's write lock."""
     with db.WRITE:
         if not connection.in_transaction:
             connection.execute("BEGIN IMMEDIATE")
-        last = connection.execute("SELECT mac FROM audit ORDER BY position DESC LIMIT 1").fetchone()
-        mac = audit.mac(key, last["mac"] if last else audit.GENESIS, entry)
-        connection.execute(
-            "INSERT INTO audit (entry, mac) VALUES (?, ?)", (json.dumps(entry, sort_keys=True), mac)
-        )
-        before = anchor.read_text(encoding="utf-8") if anchor.exists() else None
-        anchor.write_text(mac, encoding="utf-8")
-        try:
-            connection.commit()
-        except sqlite3.Error:
-            # The record is not stored, so the anchor goes back to the newest one that is.
-            connection.rollback()
-            if before is None:
-                anchor.unlink()
-            else:
-                anchor.write_text(before, encoding="utf-8")
-            raise
+        mac = append_in_tx(connection, key, entry)
+        commit_with_anchor(connection, anchor, mac)
 
 
 def problems(connection: sqlite3.Connection, key: bytes, anchor: Path) -> list[str]:

@@ -57,6 +57,33 @@ def test_the_second_fresh_set_shares_no_fact_or_persona_with_any_earlier_set() -
     assert rw.SETS["referrals-fresh-2"]["writer"] != rw.SETS["referrals-fresh"]["writer"]
 
 
+def test_the_third_fresh_set_shares_no_fact_or_persona_with_any_earlier_set() -> None:
+    fresh_3 = rw.specs("referrals-fresh-3")
+    for name in ("referrals-dev", "referrals-heldout-2", "referrals-fresh", "referrals-fresh-2"):
+        earlier = rw.specs(name)
+        assert not {f for s in fresh_3 for f in s["facts"]} & {
+            f for s in earlier for f in s["facts"]
+        }
+        assert not {s["persona"] for s in fresh_3} & {s["persona"] for s in earlier}
+    assert rw.SETS["referrals-fresh-3"]["writer"] != rw.SETS["referrals-fresh-2"]["writer"]
+
+
+def test_bogus_clinical_code_expansions_are_rejected_and_real_qds_accepted() -> None:
+    by_id, topics = facts_by_id("E")
+    spec = next(s for s in rw.specs("referrals-fresh-3") if "E-plan4-1" in s["facts"])
+    good = joined_facts(spec, by_id) + " and so on" * 20
+    assert rw.problems(good, spec, by_id, topics) == []
+    bogus = good.replace(
+        "QDS care calls needed (four times daily).", "Queen District Service (QDS) care."
+    )
+    assert "bogus clinical-code expansion" in rw.problems(bogus, spec, by_id, topics)
+    bogus2 = good.replace(
+        "QDS care calls needed (four times daily).",
+        "Quarterly Deprivation of Safeguards (QDS) assessments.",
+    )
+    assert "bogus clinical-code expansion" in rw.problems(bogus2, spec, by_id, topics)
+
+
 def test_every_spec_s_own_facts_pass_the_checks() -> None:
     """A spec whose facts break their own checks could never be written, or would carry a key the
     text contradicts. Length is the model's to meet, so it is padded here."""
@@ -80,7 +107,7 @@ def test_the_facts_state_exactly_the_key() -> None:
 
 
 def test_every_fact_names_known_claims_and_every_claim_can_be_stated() -> None:
-    for pool in ("A", "B", "C", "D"):
+    for pool in ("A", "B", "C", "D", "E"):
         facts, topics = rw.load(pool)
         assert sorted(topics) == sorted(fields.CLAIMS)
         stated = set()

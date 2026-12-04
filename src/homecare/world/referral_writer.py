@@ -42,6 +42,8 @@ QWEN = {"pool": "C", "writer": "qwen3.6-35b-a3b", "personas": "C", "perturb": Tr
 # No fourth writer family other than the reader's is on disk, so the second fresh set's writer
 # repeats held-out's; its facts and personas are new.
 NEMOTRON_D = NEMOTRON | {"pool": "D", "personas": "D"}
+# Third fresh set for v4 plateau testing: GLM writer with perturbations on pool E & personas E.
+GLM_E = GLM | {"pool": "E", "personas": "E", "perturb": True}
 SETS: dict[str, dict[str, Any]] = {
     "referrals-dev": GLM | {"count": 150, "seed": 811},
     # The first held-out write ("referrals-heldout", registered, never read or scored) lost 61 of
@@ -53,6 +55,8 @@ SETS: dict[str, dict[str, Any]] = {
     "referrals-fresh": QWEN | {"count": 200, "seed": 833},
     # Written after the second version was tested, to decide the reader's third version.
     "referrals-fresh-2": NEMOTRON_D | {"count": 200, "seed": 844},
+    # Written for v4 plateau closure: unseen pool E facts, unseen personas E, perturbed text.
+    "referrals-fresh-3": GLM_E | {"count": 200, "seed": 20261204},
 }
 # The app's demo referrals (`homecare referrals demo`): the development set's facts and personas,
 # never scored, and never registered as an evaluation set.
@@ -90,7 +94,19 @@ PERSONAS = {
         "a grandchild with lasting power of attorney writing a long, polite letter",
         "an out-of-hours duty social worker sending a rushed email with little punctuation",
     ],
+    "E": [
+        "an occupational therapist writing a concise home-discharge handover note",
+        "a hospital ward sister writing terse clinical shorthand using OD, BD, TDS or QDS",
+        "an agency intake officer typing rushed telephone notes with minimal punctuation",
+        "a family carer emailing a practical bulleted summary of daily care routines",
+    ],
 }
+
+# Reject bogus non-clinical proper-noun expansions of Latin frequency codes such as
+# "Queen District Service (QDS)" or "Quarterly Deprivation of Safeguards (QDS)".
+BOGUS_CODE_EXPANSION = re.compile(
+    r"\b[A-Z][a-z]+(?:\s+(?:[A-Z][a-z]+|of|for|and)){1,4}\s*\(\s*(?:QDS|TDS|BD|OD)\s*\)"
+)
 WRITER_SYSTEM = "You write realistic, fictional home-care referrals for testing software."
 WRITER_SCHEMA = {
     "type": "object",
@@ -244,6 +260,8 @@ def problems(
         for pattern in topics[claim]:
             if re.search(pattern, text, re.IGNORECASE):
                 found.append(f"mentions {claim}: {pattern}")
+    if BOGUS_CODE_EXPANSION.search(text):
+        found.append("bogus clinical-code expansion")
     words = len(text.split())
     if not MIN_WORDS <= words <= MAX_WORDS:
         found.append(f"length {words} words")

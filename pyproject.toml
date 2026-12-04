@@ -72,6 +72,8 @@ ignore = ["S311"]
 # Fixed command lists with no shell, run on the developer's own machine.
 "scripts/check.py" = ["S603", "S607"]
 "scripts/stack_check.py" = ["S603", "S607"]
+"scripts/run_frozen_referrals_v3.py" = ["S603"]
+"scripts/run_frozen_notes_v2.py" = ["S603"]
 # Fixed docker commands; "/tmp" is the container's in-memory folder, not a file on this machine.
 "scripts/load_check.py" = ["S603", "S607", "S108"]
 "scripts/cluster.py" = ["S603", "S607"]
