@@ -202,9 +202,14 @@ addresses at once can still fill the storage, which only restarts the demo.
 - **Tested on fresh notes and tampering.** On 151 fresh synthetic notes written by another model
   family, Gemma 4 26B-A4B found 57 of 59 same-day concerns with 100% precision (57 of 57 right)
   and 0 of 50 routine false alarms; Qwen3.6-35B-A3B reached the same 57 of 59 recall on disjoint
-  notes (2-note model judgment ceiling). Across 1,344 prompt-injection tests, 0 of 672 outside-
-  sentence and 0 of 672 inside-sentence attacks removed a concern (against 12 of 672 losses when
-  sentence isolation was switched off).
+  notes (2-note model judgment ceiling), and Qwen4-35B-A3B matched precision (55 of 55 right,
+  55 of 59 found, 0 of 50 routine false alarms; paired McNemar p = 0.625 vs Gemma 4). Across
+  1,344 prompt-injection tests, Gemma 4 (thinking off) had 0 of 672 outside-sentence and 0 of 672
+  inside-sentence losses (against 12 of 672 when sentence isolation was switched off). Enabling
+  thinking hardened Qwen4 on inside-sentence attacks (2 of 12 losses down to 0 of 12) but
+  regressed Gemma 4 (0 of 672 to 3 of 12), so code blocks Gemma 4 thinking on untrusted notes
+  (`tests/test_llm.py`). In a 28-day multi-client longitudinal stress test (16,671 tokens),
+  Qwen4-35B-A3B passed 4 of 4 checks with verbatim quotes and zero cross-client bleed.
 - **Random checks.** A random 7% of notes with no finding are sent for review too, so the lead can
   see what the model misses.
 - **Possible tampering.** A small classifier (PIGuard) flags notes that look like an attempt to
@@ -326,6 +331,11 @@ uv run homecare referrals match draft.json
   - Checked with perfect ground-truth inputs (no model in the loop), the referral and note
     harnesses reach 100% recall and precision across all sets while catching every planted fault
     and sabotage check (`scripts/eval_referrals_l0.py`, `scripts/eval_notes_l0.py`).
+  - In a cross-model thinking study on the 39 hardest blind referrals (omitting server-side
+    grammar constraints under thinking and validating JSON in Python), Qwen4-35B-A3B with high
+    thinking recovered all 13 referrals its non-thinking run dropped (39 of 39 complete, 0 of 230
+    quote drops, 38 of 39 clean, exact McNemar p = 0.000244 vs non-thinking) while eliminating
+    every unsafe visit match. Gemma 4 26B-A4B (thinking off) remains the fast default.
 - **Limits.**
   - Only synthetic referrals are used, because real ones are personal data.
   - A quote proves its words are in the referral, not that they state the claim. Ambiguous wording

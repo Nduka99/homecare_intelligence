@@ -176,9 +176,23 @@ def checked(
     return findings, dropped
 
 
-def read(url: str, text: str) -> tuple[list[dict[str, str]], int, list[dict[str, str]]]:
+def read(
+    url: str,
+    text: str,
+    reasoning: bool = False,
+    model_name: str = "",
+) -> tuple[list[dict[str, str]], int, list[dict[str, str]]]:
     """One model call over one text: verified findings, drop count, and guard-filtered ones."""
-    reply = llm.chat(url, SYSTEM, user_message(text), SCHEMA, max_tokens=1200)
+    llm.check_notes_thinking_allowed(model_name, reasoning)
+    reply = llm.chat(
+        url,
+        SYSTEM,
+        user_message(text),
+        SCHEMA,
+        temperature=1.0 if reasoning else 0.0,
+        max_tokens=3200 if reasoning else 1200,
+        reasoning=reasoning,
+    )
     filtered: list[dict[str, str]] = []
     findings, dropped = checked(reply_items(reply), text, filtered_out=filtered)
     return findings, dropped, filtered
@@ -188,6 +202,8 @@ def extract(
     url: str,
     note: str,
     cache: dict[str, Any] | None = None,
+    reasoning: bool = False,
+    model_name: str = "",
 ) -> dict[str, Any]:
     """The whole-note read and one read per unit, combined in code.
 
@@ -195,6 +211,7 @@ def extract(
     produced means the rest of the note changed how that sentence was read. `cache` maps a
     text to its read; a read depends only on its text, so a run reads each text once. A read
     that fails is listed in `error` and does not lose the others."""
+    llm.check_notes_thinking_allowed(model_name, reasoning)
     cache = {} if cache is None else cache
     texts = [note] + [unit for unit in units(note) if unit != note.strip()]
     findings: list[dict[str, str]] = []
@@ -206,7 +223,7 @@ def extract(
         kind = "note" if index == 0 else "sentence"
         if text not in cache:
             try:
-                cache[text] = read(url, text)
+                cache[text] = read(url, text, reasoning=reasoning, model_name=model_name)
             except llm.ModelServerError as error:
                 errors.append(f"{kind} {index}: {error}")
                 continue

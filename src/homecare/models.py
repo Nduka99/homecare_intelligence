@@ -43,9 +43,9 @@ def sha256(path: Path) -> str:
 
 
 def pinned_files(item: dict[str, Any]) -> list[dict[str, Any]]:
-    """Each file an entry pins: its one GGUF, or every file of its checkpoint folder."""
+    """Each file an entry pins: its GGUF (plus any extra shards), or its checkpoint folder."""
     if "files" not in item:
-        return [item]
+        return [item, *item.get("shards", [])]
     return [{"file": f"{item['folder']}/{name}", **pin} for name, pin in item["files"].items()]
 
 

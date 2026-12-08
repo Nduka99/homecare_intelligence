@@ -45,6 +45,17 @@ def test_a_changed_file_inside_a_checkpoint_folder_is_caught(tmp_path: Path) -> 
     ]
 
 
+def test_a_changed_model_shard_is_caught(tmp_path: Path) -> None:
+    (tmp_path / "shard1.gguf").write_bytes(b"weights")
+    (tmp_path / "shard2.gguf").write_bytes(b"engram")
+    shard1 = entry_for(tmp_path / "shard1.gguf")
+    shard2 = entry_for(tmp_path / "shard2.gguf")
+    pinned = {**shard1, "shards": [shard2]}
+    assert models.problems([pinned], tmp_path, quick=False) == []
+    (tmp_path / "shard2.gguf").write_bytes(b"ENGRAM")
+    assert models.problems([pinned], tmp_path, quick=False) == ["SHA-256 differs: shard2.gguf"]
+
+
 def test_every_pinned_model_names_its_licence_and_role() -> None:
     for item in models.read():
         assert item["licence"] and item["role"]
